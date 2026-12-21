@@ -14,7 +14,7 @@ assert.ok(migrations && isAbsolute(migrations), 'Set TIMESHEETLY_MIGRATIONS_DIR 
 const config = JSON.parse(readFileSync(new URL('../.mcp.json', import.meta.url)));
 const now = '2026-11-02T08:00:00+00:00';
 
-async function fixture(t, writesEnabled = true) {
+async function fixture(t, { creates = true, edits = false } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'timesheetly-plugin-test-'));
   const db = join(dir, 'fixture with spaces.db');
   const key = randomBytes(32).toString('hex');
@@ -58,7 +58,8 @@ async function fixture(t, writesEnabled = true) {
     INSERT OR REPLACE INTO settings(key, value, created_at, updated_at) VALUES
       ('timezone', 'Europe/Berlin', '${now}', '${now}'),
       ('active_organization_id', 'plugin-test-org', '${now}', '${now}'),
-      ('mcp_source_event_writes_enabled', '${writesEnabled}', '${now}', '${now}');`);
+      ('mcp_source_event_writes_enabled', '${creates}', '${now}', '${now}'),
+      ('mcp_source_event_edits_enabled', '${edits}', '${now}', '${now}');`);
 
   const server = config.mcpServers.timesheetly;
   assert.equal(server.type, 'stdio');
@@ -118,6 +119,14 @@ async function fixture(t, writesEnabled = true) {
   return { sql, call, request };
 }
 
+const guides = ['../README.md', '../../../README.md', '../skills/timesheetly/references/recording.md',
+  '../skills/timesheetly/references/setup.md'].map(path => [path, readFileSync(new URL(path, import.meta.url), 'utf8')]);
+
+function namedSwitch(message) {
+  const [, label, path] = message.match(/turn on "([^"]+)" under (.+?) in the Timesheetly/);
+  return { label, path: path.replaceAll(' > ', ' → ') };
+}
+
 function event(clientRef, overrides = {}) {
   return {
     summary: 'Completed integration work', date: '2026-11-02',
@@ -132,7 +141,8 @@ test('actual binary advertises the tools used by the plugin and respects organiz
   const tools = result.result.tools;
   for (const name of ['get_active_projects', 'get_all_projects', 'get_archived_projects', 'get_current_project',
     'get_todays_summary', 'get_time_entries', 'get_source_events_by_date_range',
-    'get_project_budget_status', 'get_revenue_summary', 'create_source_events']) {
+    'get_project_budget_status', 'get_revenue_summary', 'create_source_events',
+    'update_source_events', 'delete_source_events']) {
     assert.ok(tools.some(tool => tool.name === name), `Missing tool ${name}`);
   }
   const write = tools.find(tool => tool.name === 'create_source_events');
@@ -147,9 +157,13 @@ test('actual binary advertises the tools used by the plugin and respects organiz
 });
 
 test('disabled writes return guidance and persist no activity', async t => {
-  const mcp = await fixture(t, false);
+  const mcp = await fixture(t, { creates: false });
   const error = await mcp.call('create_source_events', { events: [event('disabled-1')] }, true);
-  assert.match(error, /Settings > Network > MCP access/);
+  const { label, path } = namedSwitch(error);
+  assert.equal(label, 'Allow MCP clients to create events');
+  for (const [name, text] of guides) {
+    assert.ok(text.includes(`**${path} → ${label}**`), `${name} names another place or switch than the server`);
+  }
   assert.equal(mcp.sql('SELECT COUNT(*) AS n FROM source_events;', true)[0].n, 0);
 });
 
@@ -179,6 +193,106 @@ test('activity writes convert local time, retry without duplication, and report 
   });
   assert.equal(listed.total_count, 1);
   assert.equal(listed.items[0].id, id);
+});
+
+async function recordActivity(mcp, clientRef) {
+  const { created } = await mcp.call('create_source_events', { events: [event(clientRef)] });
+  return created[0].id;
+}
+
+test('the permission to create does not cover edits or deletions', async t => {
+  const mcp = await fixture(t);
+  const id = await recordActivity(mcp, 'locked-1');
+  const calls = [
+    ['update_source_events', { events: [{ id, summary: 'Changed' }] }],
+    ['delete_source_events', { ids: [id] }],
+  ];
+  for (const [name, args] of calls) {
+    const { label } = namedSwitch(await mcp.call(name, args, true));
+    assert.equal(label, 'Allow MCP clients to edit and delete manual events');
+    for (const [guide, text] of guides) {
+      assert.ok(text.includes(label), `${guide} does not name the switch for ${name}`);
+    }
+  }
+  assert.deepEqual(mcp.sql('SELECT id, summary FROM source_events;', true), [{ id, summary: 'Completed integration work' }]);
+});
+
+test('edits and deletions reach only manual activities without a time entry and report every skip', async t => {
+  const mcp = await fixture(t, { edits: true });
+  const manual = await recordActivity(mcp, 'edit-1');
+  const booked = await recordActivity(mcp, 'edit-2');
+  const [imported, foreign, unknown] = [9001, 9002, 9999];
+  mcp.sql(`CREATE TEMP TABLE copy AS SELECT * FROM source_events WHERE id = ${manual};
+    UPDATE copy SET id = ${imported}, source_type = 'git', event_hash = 'imported';
+    INSERT INTO source_events SELECT * FROM copy;
+    UPDATE copy SET id = ${foreign}, source_type = 'manual', event_hash = 'foreign', project_id = 702, organization_id = 'other-org';
+    INSERT INTO source_events SELECT * FROM copy;
+    INSERT INTO time_entries(id, description, start_time, end_time, project_id, entry_type, organization_id, created_at)
+    VALUES (55, 'Booked', '2026-11-02T08:00:00+00:00', '2026-11-02T09:30:00+00:00', 701, 'regular', 'plugin-test-org', '${now}');
+    UPDATE source_events SET aggregated_into_time_entry_id = 55 WHERE id = ${booked};`);
+  const outOfReach = [
+    { id: imported, reason: 'not_manual' }, { id: foreign, reason: 'not_found' },
+    { id: booked, reason: 'aggregated' }, { id: unknown, reason: 'not_found' },
+  ];
+
+  const changed = await mcp.call('update_source_events', {
+    events: [
+      { id: manual, summary: 'Corrected', date: '2026-11-03', start_time_local: '10:00', end_time_local: '11:00' },
+      ...outOfReach.map(({ id }) => ({ id, summary: 'Out of reach' })),
+    ],
+  });
+  assert.deepEqual(changed.updated.map(item => [item.id, item.summary, Date.parse(item.start_utc)]),
+    [[manual, 'Corrected', Date.parse('2026-11-03T09:00:00Z')]]);
+  assert.deepEqual(changed.skipped, outOfReach);
+  assert.equal(changed.time_entries_changed, 0);
+
+  const rejected = await mcp.call('update_source_events', {
+    events: [{ id: manual, project_id: 702 }],
+  });
+  assert.deepEqual(rejected.updated, []);
+  assert.deepEqual(rejected.skipped, [{ id: manual, reason: 'project_not_found' }]);
+
+  const removed = await mcp.call('delete_source_events', { ids: [manual, ...outOfReach.map(({ id }) => id)] });
+  assert.deepEqual(removed.deleted.map(item => [item.id, item.summary, item.project_id]), [[manual, 'Corrected', 701]]);
+  assert.deepEqual(removed.skipped, outOfReach);
+  assert.equal(removed.time_entries_deleted, 0);
+  assert.deepEqual(mcp.sql('SELECT id FROM source_events ORDER BY id;', true).map(row => row.id), [booked, imported, foreign]);
+  assert.equal(mcp.sql('SELECT COUNT(*) AS n FROM time_entries;', true)[0].n, 1);
+});
+
+test('an update replaces the whole description, and only a read with the right fields shows it', async t => {
+  const mcp = await fixture(t, { edits: true });
+  const { created } = await mcp.call('create_source_events', {
+    events: [event('notes-1', { description: 'Notes the user wrote' })],
+  });
+  const id = created[0].id;
+  const day = { start_date: '2026-11-02', end_date: '2026-11-02', source_type: 'manual' };
+  const [brief] = await mcp.call('get_source_events_by_date_range', day);
+  assert.equal(brief.id, id);
+  assert.ok(!('description' in brief) && !('metadata' in brief));
+
+  const { updated } = await mcp.call('update_source_events', { events: [{ id, description: 'Addition' }] });
+  assert.ok(!('description' in updated[0]));
+  const [full] = await mcp.call('get_source_events_by_date_range', {
+    ...day, fields: 'id,summary,description,start_time,end_time,project_id,metadata',
+  });
+  assert.equal(full.description, 'Addition');
+  assert.equal(JSON.parse(full.metadata).origin, 'mcp');
+  const { deleted } = await mcp.call('delete_source_events', { ids: [id] });
+  assert.equal(deleted[0].description, 'Addition');
+});
+
+test('an edited activity keeps its reference and a deleted one frees it', async t => {
+  const mcp = await fixture(t, { edits: true });
+  const id = await recordActivity(mcp, 'reference-1');
+  await mcp.call('update_source_events', { events: [{ id, summary: 'Corrected' }] });
+  const retry = await mcp.call('create_source_events', { events: [event('reference-1')] });
+  assert.deepEqual(retry.created, []);
+  assert.equal(retry.already_present[0].id, id);
+  await mcp.call('delete_source_events', { ids: [id] });
+  const recreated = await mcp.call('create_source_events', { events: [event('reference-1')] });
+  assert.equal(recreated.created.length, 1);
+  assert.deepEqual(recreated.already_present, []);
 });
 
 function seedTimeEntries(mcp) {

@@ -4,11 +4,11 @@ Read [semantics.md](semantics.md). Label totals from time-entry tools as booked/
 
 ## Projects
 
-Use `get_active_projects` for selectable projects and `get_current_project` for the desktop selection. Use `get_all_projects` or `get_archived_projects` only when requested. Show names and IDs; do not create projects. Results are scoped to the desktop's active organization.
+Use `get_active_projects` for selectable projects and `get_current_project` for the desktop selection. Use `get_all_projects` or `get_archived_projects` only when requested. Show names and IDs; do not create projects. Results are scoped to the desktop's active organization. An empty list or a total of zero can also mean that another organization, or none, is selected in the app; say so before reporting that nothing exists.
 
 ## Today's status
 
-Call `get_todays_summary` for the authoritative current-day summary in Timesheetly's configured zone. Its fields are `total_minutes` and `entry_count`. Display minutes as hours/minutes. Absences contribute no minutes. A running entry counts as an entry but contributes no duration; the summary does not expose whether any entry is running. Do not describe its count as a count of finished entries or infer a timer state from it.
+Call `get_todays_summary` for the current-day summary in Timesheetly's configured zone. It leaves out entries on archived projects, which `get_time_entries` still returns; say so when the two totals differ. Its fields are `total_minutes` and `entry_count`. Display minutes as hours/minutes. Absences contribute no minutes. A running entry counts as an entry but contributes no duration; the summary does not expose whether any entry is running. Do not describe its count as a count of finished entries or infer a timer state from it.
 
 If details are requested, resolve the explicit date in the Timesheetly zone and call `get_time_entries`. There is no dedicated timezone-read tool; ask for the configured zone when it is needed and not already known. Do not assume the computer's zone matches the app. An entry with no `end_time` is running; label it without adding elapsed time to the booked total.
 
@@ -24,7 +24,7 @@ The server returns entries overlapping the date range, including entries that be
 
 Mention overlaps as possible double-counting; do not silently merge or alter entries. For a one-day report, prefer `get_todays_summary` when it covers that day. Use `get_project_budget_status` or `get_revenue_summary` only for requested budget/revenue questions; do not invent rates or treat all tracked time as billable.
 
-For budget questions, use the budget tool's returned values and distinguish a project's time budget from purchase-order and revenue information. Non-billable work can contribute to project budget usage. A newly created source event changes none of these figures by itself. If the user asks why recording an activity did not change their booked total, explain the review/aggregation/save step in Timesheetly; never repeat the activity write as a remedy.
+For budget questions, use the budget tool's returned values and keep the time budget apart from revenue information. With Desktop 0.17.0 or newer, `budget_source` names the budget they refer to: `project` (the project's own), `purchase_orders` (no own budget, so the sum of its active purchase orders; only entries booked on those orders count) or `none`. Non-billable work can contribute to project budget usage. A newly created source event changes none of these figures by itself. If the user asks why recording an activity did not change their booked total, explain the review/aggregation/save step in Timesheetly; never repeat the activity write as a remedy.
 
 ## Activities are a separate view
 

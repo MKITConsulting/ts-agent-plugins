@@ -1,6 +1,6 @@
 {
   "name": "timesheetly",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Record completed activities and review tracked time through the local Timesheetly Desktop MCP binary.",
   "author": { "name": "Timesheetly" },
   "homepage": "https://www.timesheetly.ai",
@@ -11,7 +11,7 @@
     "mcp_binary": {
       "type": "file",
       "title": "Timesheetly MCP binary",
-      "description": "Absolute path to the local timesheetly-mcp launcher. On macOS use Desktop 0.16.2 or newer and keep the complete app bundle installed. The binary must match your Desktop version.",
+      "description": "Absolute path to the local timesheetly-mcp launcher. Desktop 0.17.0 and newer shows it under Settings > AI tools > Connect AI tools. On macOS use Desktop 0.16.2 or newer and keep the complete app bundle installed. The binary must match your Desktop version.",
       "required": true,
       "default": "/Applications/Timesheetly.app/Contents/MacOS/timesheetly-mcp"
     }
