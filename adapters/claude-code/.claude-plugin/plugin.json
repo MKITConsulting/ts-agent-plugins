@@ -1,6 +1,6 @@
 {
   "name": "timesheetly",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Record completed activities and review tracked time through the local Timesheetly Desktop MCP binary.",
   "author": { "name": "Timesheetly" },
   "homepage": "https://www.timesheetly.ai",

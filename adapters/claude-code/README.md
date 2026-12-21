@@ -18,7 +18,7 @@ On macOS use **Desktop 0.16.2 or newer** from the [official download page](https
 
 On Windows (x64), use the **MSI installer for Desktop 0.16.4 or newer**. Open Timesheetly once, sign in and select your account profile and organization. Run Claude Code as the same Windows user so the server can access the encrypted database key. Configure **Timesheetly MCP binary** as `C:\Program Files\Timesheetly\timesheetly-mcp.exe`, or adjust it to your chosen installation directory.
 
-The MCP executable extracted from the Windows 0.16.4 MSI passed six native tests for encrypted database access, Windows key storage and activity recording. This verifies the packaged server; a full Claude Code plugin conversation on Windows and native Linux execution remain untested. The full plugin workflow has been tested on macOS.
+The MCP executable extracted from the Windows 0.16.4 MSI passed six native tests for encrypted database access, Windows key storage and activity recording. This verifies the packaged server; a full Claude Code plugin conversation on Windows and native Linux execution remain untested. On macOS a real Claude Code conversation covered recording, retry and readback; correcting and deleting activities is covered by the integration tests only.
 
 ## Install from a local directory
 
@@ -38,7 +38,7 @@ Use a current Claude Code version that supports plugin `userConfig`. Native mani
 
 ## Prepare Timesheetly
 
-Open the desktop app and select the intended account profile and organization. The server uses that profile's database and OS keychain. It needs no separate Timesheetly API login. For writing, enable **Settings → Network → MCP access → Allow MCP clients to create events** in the app. Keychain access may prompt for Touch ID.
+Open the desktop app and select the intended account profile and organization. The server uses that profile's database and OS keychain. It needs no separate Timesheetly API login. For writing, enable **Settings → AI tools → MCP access → Allow MCP clients to create events** in the app (before Desktop 0.17.0: **Settings → Network → MCP access**). Correcting and deleting activities (Desktop 0.17.0 or newer) has its own switch on the same card, **Allow MCP clients to edit and delete manual events**. Keychain access may prompt for Touch ID.
 
 Keep the binary compatible with the desktop database. After switching profiles or updating the binary, reconnect the MCP server. Normal use does not need `--db` or an encryption-key environment variable. An existing `TIMESHEETLY_DB` environment variable overrides automatic profile selection; remove that override if you intend to follow the desktop's active profile.
 
@@ -64,6 +64,8 @@ A source event describes what happened. Even with a project and a 90-minute inte
 
 After `/timesheetly:log`, expect **“Activity recorded — no time entry created; no budget consumed by this action.”** The activity appears in the Manual timeline lane. Review its date, duration and project in the desktop app, aggregate it with the relevant other events, review the proposed entries and save them. The MCP cannot perform that step. Several events can describe overlapping work; their durations must not be summed as booked time. `/timesheetly:status` and `/timesheetly:week` query time entries, so their totals may remain unchanged after an activity was recorded.
 
+`update_source_events` and `delete_source_events` (Desktop 0.17.0 or newer) correct and delete manual activities once their own switch is on. They reach every manual activity of the selected organization, including the ones you entered in the app yourself and the timer sessions you saved there, as long as no time entry was made from it. Imported and automatically tracked events stay untouched. A deletion is permanent; the server returns the deleted content so the activity can be recorded again. Neither tool changes a time entry or a budget.
+
 For “book this to the customer/order/budget”, the assistant must explain that it cannot create that booking and ask before substituting an activity. See the packaged [terminology and response rules](skills/timesheetly/references/semantics.md).
 
 The current server does not expose timer start/stop/pause, direct time-entry creation/editing/deletion, aggregation, submission or file export. Overnight intervals cannot be recorded losslessly by the current same-day activity API. Use the desktop app for those operations.
@@ -82,7 +84,7 @@ Validate the installable package with the real Claude CLI:
 claude plugin validate --strict /absolute/path/to/ts-agent-plugins/adapters/claude-code
 ```
 
-Run the real-binary integration tests with Node.js 22+ and SQLCipher available on PATH, and with matching desktop migrations:
+Run the real-binary integration tests with the MCP binary of Desktop 0.17.0 or newer and matching desktop migrations, and with Node.js 22+ and SQLCipher available on PATH:
 
 ```bash
 TIMESHEETLY_MCP_TEST_BINARY=/absolute/path/to/timesheetly-mcp \
