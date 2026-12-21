@@ -26,7 +26,7 @@ Send 1–200 events per call. For larger requests, split into batches and retain
 Read the MCP error flag and the JSON payload carried in its text content. Inspect all three result lists:
 
 - `created`: saved activities, with IDs, project, date and times.
-- `already_present`: an existing activity was returned for that reference. Confirm it as already present, not newly saved. Compare its project and UTC interval with the intended activity before reporting success; references are identities, not update instructions.
+- `already_present`: an existing activity was returned for that reference. Confirm it as already present, not newly saved. Compare its project and UTC interval with the intended activity before reporting success; references are identities, not update instructions. With Desktop 0.17.0 or newer a difference can mean that the activity was edited after it was recorded: report its current values, and neither record the work again under a new reference nor write the old values back unless the user asks.
 - `skipped`: not saved; report each reason and request only the necessary correction.
 
 A transport timeout leaves the outcome uncertain. Retry at most once with exactly the same arguments and references. If still uncertain, stop and report it. Never generate new references merely to make a retry succeed. A changed payload with an already-used reference will not update an event. From Desktop 0.17.0 on, an edited activity keeps its reference; on older versions an edit in the app frees it, and the same reference then creates a second activity. After a deletion the same reference creates a new activity. Do not re-create an intentionally removed activity automatically.
@@ -57,4 +57,4 @@ Inspect `updated` or `deleted`, and `skipped`, before reporting success. The rea
 
 Report each reason. For `project_not_found` and `invalid_range`, ask for a valid project or time and send that item again. Leave the others alone; the user can continue in the app.
 
-Confirm what changed with the activity ID. For a deletion, repeat the returned title, description, project and times, so the user can have it recorded again; the app keeps no copy of the description. Say "activity updated" or "activity deleted" (German: "Aktivität geändert", "Aktivität gelöscht") and add that time entries and budgets stay unchanged ("Zeiteinträge und Budgets bleiben unverändert").
+Confirm what changed with the activity ID, and give times in the `timezone` the response returns. For a deletion, repeat the returned title, description, project and times, so the user can have it recorded again; the app keeps no copy of the description. Say "activity updated" or "activity deleted" (German: "Aktivität geändert", "Aktivität gelöscht") and add that time entries and budgets stay unchanged ("Zeiteinträge und Budgets bleiben unverändert").

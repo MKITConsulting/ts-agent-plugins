@@ -30,7 +30,7 @@ On Windows (x64), use the **MSI installer for Timesheetly Desktop 0.16.4 or newe
 C:\Program Files\Timesheetly\timesheetly-mcp.exe
 ```
 
-If you chose another installation directory or use a standalone build, configure the executable's actual absolute path. The plugin does not include or download the Desktop app or binary.
+If you chose another installation directory or use a standalone build, configure the executable's actual absolute path. Desktop 0.17.0 and newer shows the path for this device under **Settings → AI tools → Connect AI tools**, on Linux together with the commands that extract the server from the AppImage. The plugin does not include or download the Desktop app or binary.
 
 The Claude Code plugin workflow has been tested on macOS, except for correcting and deleting activities in a real conversation. The MCP executable extracted from the Windows 0.16.4 MSI passed six native tests covering encrypted database access, Windows key storage and activity recording. A full Claude Code plugin conversation on Windows and native Linux execution have not yet been validated.
 
@@ -76,7 +76,7 @@ If a `timesheetly` marketplace already points at a local development folder, the
 | `/timesheetly:projects` | Active projects and current selection |
 | `/timesheetly:setup` | Configuration and connection guidance |
 
-Natural-language requests are supported through the included skill. See the [Claude Code adapter documentation](adapters/claude-code/README.md) for timezone handling, reporting and protocol limits.
+Natural-language requests are supported through the included skill; with Desktop 0.17.0 or newer they also cover correcting and deleting manual activities. See the [Claude Code adapter documentation](adapters/claude-code/README.md) for timezone handling, reporting and protocol limits.
 
 ## macOS connection troubleshooting
 
